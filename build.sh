@@ -76,6 +76,13 @@ cp -r "$OPENSSL_PREFIX/include/openssl" "$ROOTFS/include/"
 
 echo "OpenSSL completed!"
 
+echo "Compilling Lemon Package Manager..."
+cd external/lpm
+make clean && make LDFLAGS=-static
+echo "Installing Lemon Package Manager..."
+mv lpm "$ROOTFS/bin/lpm"
+echo "Lemon Package Manager completed!"
+
 echo "Installing BusyBox..."
 
 cp "$ROOT_DIR/external/busybox/busybox" "$ROOTFS/bin/busybox"
