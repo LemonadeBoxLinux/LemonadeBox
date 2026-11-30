@@ -35,6 +35,7 @@ set_config() {
 set_config STATIC y
 set_config WGET y
 set_config FEATURE_WGET_HTTPS y
+set_config FEATURE_WGET_OPENSSL y
 set_config FEATURE_WGET_TIMEOUT y
 set_config SHA1_HWACCEL n
 set_config TC n
