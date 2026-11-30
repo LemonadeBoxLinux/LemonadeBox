@@ -17,7 +17,7 @@ echo "Building BusyBox..."
 cd "$ROOT_DIR/external/busybox"
 
 make defconfig
-
+make clean
 echo "Configuring BusyBox..."
 
 set_config() {
@@ -58,10 +58,11 @@ OPENSSL_PREFIX="$PWD/install"
 echo "Target architecture: $OPENSSL_ARCH"
 
 ./Configure "$OPENSSL_ARCH" \
-    no-shared \
+    -static \
     no-tests \
     --prefix="$OPENSSL_PREFIX"
 
+make clean
 make -j"$(nproc)"
 make install_sw
 
