@@ -77,7 +77,7 @@ cp -r "$OPENSSL_PREFIX/include/openssl" "$ROOTFS/include/"
 echo "OpenSSL completed!"
 
 echo "Compilling Lemon Package Manager..."
-cd external/lpm
+cd "$ROOT_DIR/external/lpm"
 make clean && make LDFLAGS=-static
 echo "Installing Lemon Package Manager..."
 mv lpm "$ROOTFS/bin/lpm"
