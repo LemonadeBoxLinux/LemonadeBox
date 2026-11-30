@@ -1,4 +1,3 @@
-
 #!/bin/bash
 set -euo pipefail
 
@@ -125,6 +124,21 @@ root:x:0:
 EOF
 
 chmod 600 "$ROOTFS/etc/shadow"
+
+echo "Installing CA certificates..."
+
+mkdir -p "$ROOTFS/etc/ssl/certs"
+
+if [ -f /etc/ssl/certs/ca-certificates.crt ]; then
+    cp /etc/ssl/certs/ca-certificates.crt \
+       "$ROOTFS/etc/ssl/certs/ca-certificates.crt"
+else
+    echo "CA certificates not found!"
+    exit 1
+fi
+
+ln -sf ca-certificates.crt \
+    "$ROOTFS/etc/ssl/certs/ca-certificates.pem"
 
 echo "Compressing rootfs..."
 
