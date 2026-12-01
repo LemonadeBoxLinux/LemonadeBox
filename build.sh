@@ -134,6 +134,12 @@ EOF
 
 chmod 600 "$ROOTFS/etc/shadow"
 
+echo "Adding resolv.conf on the chroot..."
+cat <<EOF >"$ROOTFS/etc/resolv.conf"
+nameserver 1.1.1.1
+nameserver 8.8.8.8
+EOF
+
 echo "Installing CA certificates..."
 
 mkdir -p "$ROOTFS/etc/ssl/certs"
