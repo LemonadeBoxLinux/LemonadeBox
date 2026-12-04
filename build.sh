@@ -92,6 +92,7 @@ CURL_PREFIX="$PWD/install"
     --with-ca-path=/etc/ssl/certs \
     --without-zlib \
     --without-brotli \
+    --without-gssapi \
     --without-zstd \
     --without-libpsl \
     --without-libidn2 \
