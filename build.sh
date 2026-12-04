@@ -193,10 +193,19 @@ echo "Installing CA certificates..."
 
 mkdir -p "$ROOTFS/etc/ssl/certs"
 
-if [ -f /etc/ssl/certs/ca-certificates.crt ]; then
-    cp /etc/ssl/certs/ca-certificates.crt \
-       "$ROOTFS/etc/ssl/certs/ca-certificates.crt"
+CA_BUNDLE="$ROOTFS/etc/ssl/certs/ca-certificates.crt"
+CA_TMP="$ROOTFS/etc/ssl/certs/.cacert.pem.tmp"
+
+if command -v curl >/dev/null 2>&1 &&
+   curl -fsSL https://curl.se/ca/cacert.pem -o "$CA_TMP"; then
+    mv "$CA_TMP" "$CA_BUNDLE"
+    echo "Downloaded CA certificates"
+elif [ -f /etc/ssl/certs/ca-certificates.crt ]; then
+    rm -f "$CA_TMP"
+    cp /etc/ssl/certs/ca-certificates.crt "$CA_BUNDLE"
+    echo "Using local CA certificates as fallback"
 else
+    rm -f "$CA_TMP"
     echo "CA certificates not found!"
     exit 1
 fi
