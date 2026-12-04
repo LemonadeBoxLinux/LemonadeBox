@@ -136,7 +136,7 @@ echo "curl completed!"
 
 echo "Compilling Lemon Package Manager..."
 cd "$ROOT_DIR/external/lpm"
-make clean && make LDFLAGS=-static
+make clean && make LDFLAGS=-static STATIC=1
 echo "Installing Lemon Package Manager..."
 mv lpm "$ROOTFS/bin/lpm"
 echo "Lemon Package Manager completed!"
