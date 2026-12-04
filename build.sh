@@ -78,6 +78,55 @@ cp -r "$OPENSSL_PREFIX/include/openssl" "$ROOTFS/include/"
 
 echo "OpenSSL completed!"
 
+echo "Building curl..."
+
+cd "$ROOT_DIR/external/curl"
+CURL_PREFIX="$PWD/install"
+
+./configure \
+    --prefix="$CURL_PREFIX" \
+    --disable-shared \
+    --enable-static \
+    --with-openssl="$OPENSSL_PREFIX" \
+    --with-ca-bundle=/etc/ssl/certs/ca-certificates.crt \
+    --with-ca-path=/etc/ssl/certs \
+    --without-zlib \
+    --without-brotli \
+    --without-zstd \
+    --without-libpsl \
+    --without-libidn2 \
+    --without-libssh2 \
+    --without-nghttp2 \
+    --without-ngtcp2 \
+    --without-nghttp3 \
+    --without-quiche \
+    --without-libgsasl \
+    --disable-ldap \
+    --disable-ldaps \
+    --disable-rtsp \
+    --disable-dict \
+    --disable-telnet \
+    --disable-tftp \
+    --disable-pop3 \
+    --disable-imap \
+    --disable-smtp \
+    --disable-gopher \
+    --disable-mqtt \
+    --disable-manual \
+    LDFLAGS="-static"
+
+make clean
+make -j"$(nproc)"
+make install
+
+echo "Installing curl..."
+
+cp "$CURL_PREFIX/bin/curl" "$ROOTFS/bin/"
+cp "$CURL_PREFIX"/lib/*.a "$ROOTFS/lib/"
+cp -r "$CURL_PREFIX/include/curl" "$ROOTFS/include/"
+
+echo "curl completed!"
+
 echo "Compilling Lemon Package Manager..."
 cd "$ROOT_DIR/external/lpm"
 make clean && make LDFLAGS=-static
