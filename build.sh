@@ -116,8 +116,14 @@ CURL_PREFIX="$PWD/install"
     LDFLAGS="-static"
 
 make clean
-make -j"$(nproc)"
+make -j"$(nproc)" CURL_LDFLAGS_BIN="-all-static"
 make install
+
+if command -v readelf >/dev/null 2>&1 &&
+   readelf -l "$CURL_PREFIX/bin/curl" | grep -q 'INTERP'; then
+    echo "curl is not statically linked!"
+    exit 1
+fi
 
 echo "Installing curl..."
 
