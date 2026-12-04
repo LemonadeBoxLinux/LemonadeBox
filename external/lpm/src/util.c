@@ -1,5 +1,6 @@
 #include "lpm.h"
 
+#include <curl/curl.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -776,6 +777,54 @@ int run_script(const char *path)
     return rc;
 }
 
+static size_t curl_write_cb(char *ptr, size_t size, size_t nmemb, void *userdata)
+{
+    FILE *fp = userdata;
+    return fwrite(ptr, 1, size * nmemb, fp);
+}
+
+static int curl_ready = 0;
+
+static int curl_init(void)
+{
+    if (!curl_ready) {
+        if (curl_global_init(CURL_GLOBAL_DEFAULT) != 0)
+            return -1;
+        curl_ready = 1;
+    }
+    return 0;
+}
+
+static int curl_download(const char *url, const char *dest)
+{
+    CURL *curl = curl_easy_init();
+    if (!curl)
+        return -1;
+    FILE *fp = fopen(dest, "wb");
+    if (!fp) {
+        curl_easy_cleanup(curl);
+        return -1;
+    }
+    curl_easy_setopt(curl, CURLOPT_URL, url);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "lpm/" LPM_VERSION);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, fp);
+    CURLcode rc = curl_easy_perform(curl);
+    curl_easy_cleanup(curl);
+    int ok = (rc == CURLE_OK) && !ferror(fp);
+    if (fclose(fp) != 0)
+        ok = 0;
+    if (!ok) {
+        unlink(dest);
+        return -1;
+    }
+    return 0;
+}
+
 int fetch_url_to_file(const char *url, const char *dest)
 {
     if (url_is_local(url)) {
@@ -795,17 +844,9 @@ int fetch_url_to_file(const char *url, const char *dest)
     }
     free(dir);
     unlink(dest);
-    char *wget_argv[] = { (char *)"wget", (char *)"-q", (char *)"-O", (char *)dest, (char *)url, NULL };
-    int rc = run_program(wget_argv);
-    if (rc == 0 && is_regular(dest))
-        return 0;
-    unlink(dest);
-    char *curl_argv[] = { (char *)"curl", (char *)"-fsL", (char *)"-o", (char *)dest, (char *)url, NULL };
-    rc = run_program(curl_argv);
-    if (rc == 0 && is_regular(dest))
-        return 0;
-    unlink(dest);
-    return -1;
+    if (curl_init() != 0)
+        return -1;
+    return curl_download(url, dest);
 }
 
 static char *temp_base(void)

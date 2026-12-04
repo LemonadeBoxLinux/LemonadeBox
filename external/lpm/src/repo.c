@@ -561,7 +561,7 @@ static int parse_contents_json(const char *json, DirList *out)
             } else if (strcmp(key, "path") == 0) {
                 free(e.path);
                 e.path = json_parse_string(&p);
-            } else if (strcmp(key, "type") == 0) {
+            } else if (strcmp(key, "type") == 0 || strcmp(key, "contentType") == 0) {
                 free(e.type);
                 e.type = json_parse_string(&p);
             } else if (strcmp(key, "download_url") == 0) {
@@ -593,7 +593,7 @@ static int parse_contents_json(const char *json, DirList *out)
             return -1;
         }
         if (e.name && *e.name) {
-            if (e.type && strcmp(e.type, "dir") == 0)
+            if (e.type && (strcmp(e.type, "dir") == 0 || strcmp(e.type, "directory") == 0))
                 e.is_dir = 1;
             dirlist_push(out, &e);
         } else {
@@ -809,6 +809,80 @@ static int download_http_tree(const char *url, const char *dest)
     return rc;
 }
 
+static int fetch_github_tree_html(const char *owner, const char *repo, const char *path,
+                                  DirList *out)
+{
+    char *encoded = url_encode(path);
+    char *url;
+    if (encoded && *encoded)
+        url = xasprintf("https://github.com/%s/%s/tree/HEAD/%s", owner, repo, encoded);
+    else
+        url = xasprintf("https://github.com/%s/%s/tree/HEAD", owner, repo);
+    free(encoded);
+    char *tmp = make_temp_file();
+    if (!tmp) {
+        free(url);
+        return -1;
+    }
+    if (fetch_url_to_file(url, tmp) != 0) {
+        unlink(tmp);
+        free(tmp);
+        free(url);
+        return -1;
+    }
+    char *html = read_file(tmp, NULL);
+    unlink(tmp);
+    free(tmp);
+    free(url);
+    if (!html)
+        return -1;
+    const char *marker = strstr(html, "\"tree\":{\"items\":");
+    const char *p = marker ? strchr(marker, '[') : NULL;
+    int rc = p ? parse_contents_json(p, out) : -1;
+    free(html);
+    return rc;
+}
+
+static int download_github_html_contents(const char *owner, const char *repo,
+                                         const char *path, const char *dest)
+{
+    DirList list;
+    dirlist_init(&list);
+    if (fetch_github_tree_html(owner, repo, path, &list) != 0) {
+        dirlist_free(&list);
+        return -1;
+    }
+    int rc = 0;
+    for (size_t i = 0; i < list.len; i++) {
+        DirEntry *e = &list.items[i];
+        if (!safe_component(e->name)) {
+            rc = -1;
+            break;
+        }
+        char *dst = path_join(dest, e->name);
+        if (e->is_dir) {
+            if (!e->path || mkdir_p(dst) != 0 ||
+                download_github_html_contents(owner, repo, e->path, dst) != 0)
+                rc = -1;
+        } else if (e->path) {
+            char *enc = url_encode(e->path);
+            char *raw = xasprintf("https://raw.githubusercontent.com/%s/%s/HEAD/%s",
+                                  owner, repo, enc);
+            free(enc);
+            if (fetch_url_to_file(raw, dst) != 0)
+                rc = -1;
+            free(raw);
+        } else {
+            rc = -1;
+        }
+        free(dst);
+        if (rc != 0)
+            break;
+    }
+    dirlist_free(&list);
+    return rc;
+}
+
 int download_package_tree(const char *url, const char *dest)
 {
     if (url_is_local(url)) {
@@ -826,12 +900,16 @@ int download_package_tree(const char *url, const char *dest)
     char *prefix = NULL;
     if (github_parse_url(url, &owner, &repo, &prefix) == 0) {
         int rc = download_github_contents(owner, repo, prefix, dest, "");
+        if (rc != 0) {
+            clear_dir(dest);
+            rc = download_github_html_contents(owner, repo, prefix, dest);
+        }
         free(owner);
         free(repo);
         free(prefix);
         if (rc == 0)
             return 0;
-        fprintf(stderr, "lpm: warning: GitHub API download failed, trying HTTP listing\n");
+        fprintf(stderr, "lpm: warning: GitHub download failed, trying HTTP listing\n");
         clear_dir(dest);
     }
     return download_http_tree(url, dest);

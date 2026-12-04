@@ -4,6 +4,8 @@ LemonPM (`lpm`) is the package manager for LemonadeBox Linux. It is written in C
 
 ## Build
 
+Requires a C compiler and libcurl development headers (`libcurl4-openssl-dev` or equivalent).
+
 ```sh
 make
 ```
