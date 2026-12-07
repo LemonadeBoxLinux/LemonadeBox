@@ -60,7 +60,7 @@ echo "Target architecture: $OPENSSL_ARCH"
 ./Configure "$OPENSSL_ARCH" \
     -static \
     no-tests \
-    --prefix="$OPENSSL_PREFIX"
+    --prefix="$OPENSSL_PREFIX" \
     --libdir=lib
 
 make clean
