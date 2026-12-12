@@ -1,0 +1,36 @@
+---
+componentName: lemonadebox
+welcomeStyleCalamares: true
+welcomeExpandingLogo: false
+windowExpanding: normal
+windowSize: 900px,600px
+windowPlacement: center
+
+strings:
+    productName:         LemonadeBox GNU/Linux
+    shortProductName:    LemonadeBox
+    version:             1
+    shortVersion:        1
+    versionedName:       LemonadeBox 1 (juice)
+    shortVersionedName:  LemonadeBox 1 (juice)
+    bootloaderEntryName: LemonadeBox
+    productUrl:          https://github.com/LemonadeBoxLinux/LemonadeBox
+    supportUrl:          https://github.com/LemonadeBoxLinux/LemonadeBox/issues
+    knownIssuesUrl:      https://github.com/LemonadeBoxLinux/LemonadeBox/issues
+    releaseNotesUrl:     https://github.com/LemonadeBoxLinux/LemonadeBox/releases
+    donateUrl:           https://github.com/LemonadeBoxLinux/LemonadeBox
+
+sidebar: widget
+navigation: widget
+
+images:
+    productLogo: "lemonadebox-logo.png"
+    productIcon: "lemonadebox-logo.png"
+
+style:
+    SidebarBackground:        "#2b2b1a"
+    SidebarText:              "#ffffff"
+    SidebarTextCurrent:       "#fff3a8"
+    SidebarBackgroundCurrent: "#5c6b1f"
+
+slideshowAPI: 2

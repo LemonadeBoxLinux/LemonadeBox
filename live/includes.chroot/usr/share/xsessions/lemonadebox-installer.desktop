@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=LemonadeBox Installer
+Comment=Install LemonadeBox on this computer
+Exec=/usr/local/bin/lemonadebox-session
+TryExec=/usr/local/bin/lemonadebox-session
+Type=Application
+Icon=calamares
+DesktopNames=LemonadeBox

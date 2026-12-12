@@ -1,0 +1,11 @@
+#!/bin/sh
+export QT_AUTO_SCREEN_SCALE_FACTOR=1
+
+if grep -qw 'lemonade.installer=none' /proc/cmdline; then
+    exec xterm -fa Monospace -fs 11
+fi
+
+openbox --sm-disable >/dev/null 2>&1 &
+sleep 1
+
+exec /usr/bin/calamares-install-debian

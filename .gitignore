@@ -1,3 +1,7 @@
-lemonadebox.tar.xz
+build/
+output/
+cache/
+*.iso
+*.hybrid.iso
+*.tar.xz
 lemonade/
-

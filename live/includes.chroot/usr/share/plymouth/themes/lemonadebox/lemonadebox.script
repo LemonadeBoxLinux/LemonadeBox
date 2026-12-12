@@ -1,0 +1,71 @@
+# LemonadeBox Plymouth theme
+
+Window.SetBackgroundTopColor(0.09, 0.10, 0.14);
+Window.SetBackgroundBottomColor(0.13, 0.15, 0.19);
+
+logo.image = Image("logo.png").Scale(256, 256);
+logo.sprite = Sprite(logo.image);
+logo.angle = 0;
+
+title.image = Image.Text("LemonadeBox GNU/Linux", 1, 1, 1);
+title.sprite = Sprite(title.image);
+title.sprite.SetOpacity(0.85);
+
+progress_box.image = Image("progress_box.png");
+progress_box.sprite = Sprite(progress_box.image);
+progress_box.sprite.SetOpacity(0);
+
+progress_bar.original_image = Image("progress_bar.png");
+progress_bar.sprite = Sprite();
+progress_bar.sprite.SetOpacity(0);
+progress_bar.width = 0;
+
+fun refresh_callback ()
+{
+    logo.angle += ((2 * 3.14) / 50) * 0.5;
+    opacity = (Math.Cos(logo.angle) + 1) / 2;
+    opacity = 0.55 + 0.45 * opacity;
+
+    logo.sprite.SetX(Window.GetX() + Window.GetWidth() / 2 - logo.image.GetWidth() / 2);
+    logo.sprite.SetY(Window.GetY() + Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 24);
+    logo.sprite.SetOpacity(opacity);
+
+    title.sprite.SetX(Window.GetX() + Window.GetWidth() / 2 - title.image.GetWidth() / 2);
+    title.sprite.SetY(Window.GetY() + Window.GetHeight() / 2 + logo.image.GetHeight() / 2 - 8);
+
+    progress_box.x = Window.GetX() + Window.GetWidth() / 2 - progress_box.image.GetWidth() / 2;
+    progress_box.y = Window.GetY() + Window.GetHeight() - 80;
+    progress_box.sprite.SetPosition(progress_box.x, progress_box.y, 0);
+
+    progress_bar.x = progress_box.x + (progress_box.image.GetWidth() - progress_bar.original_image.GetWidth()) / 2;
+    progress_bar.y = progress_box.y + (progress_box.image.GetHeight() - progress_bar.original_image.GetHeight()) / 2;
+    progress_bar.sprite.SetPosition(progress_bar.x, progress_bar.y, 1);
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun progress_callback (duration, progress)
+{
+    if (progress > 0)
+    {
+        progress_box.sprite.SetOpacity(1);
+        progress_bar.sprite.SetOpacity(1);
+    }
+
+    width = Math.Int(progress_bar.original_image.GetWidth() * progress);
+    if (width < 1)
+        width = 1;
+
+    if (progress_bar.width != width)
+    {
+        progress_bar.width = width;
+        progress_bar.image = progress_bar.original_image.Scale(width, progress_bar.original_image.GetHeight());
+        progress_bar.sprite.SetImage(progress_bar.image);
+    }
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun quit_callback ()
+{
+    logo.sprite.SetOpacity(1);
+}
+Plymouth.SetQuitFunction(quit_callback);

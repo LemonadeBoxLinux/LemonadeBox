@@ -1,0 +1,19 @@
+[Unit]
+Description=LemonadeBox TUI installer
+ConditionKernelCommandLine=lemonade.installer=tui
+After=systemd-user-sessions.service live-config.service
+Conflicts=lightdm.service getty@tty1.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/lemonade-installer-tui
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+
+[Install]
+WantedBy=multi-user.target

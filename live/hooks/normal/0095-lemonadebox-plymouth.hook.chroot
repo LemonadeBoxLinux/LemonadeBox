@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+
+if [ -x /usr/sbin/plymouth-set-default-theme ]; then
+    /usr/sbin/plymouth-set-default-theme lemonadebox || true
+fi
+
+exit 0

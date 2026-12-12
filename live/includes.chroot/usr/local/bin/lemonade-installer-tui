@@ -1,0 +1,323 @@
+#!/bin/bash
+set -euo pipefail
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export TERM="${TERM:-linux}"
+export DEBIAN_FRONTEND=noninteractive
+
+BACKTITLE="LemonadeBox"
+LOG=/var/log/lemonade-installer.log
+MEDIA=/run/live/medium
+SQUASHFS="$MEDIA/live/filesystem.squashfs"
+TARGET=/target
+KERNEL_RELEASE="$(uname -r)"
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG" 2>/dev/null || true; }
+msg() { whiptail --backtitle "$BACKTITLE" --title "$1" --msgbox "$2" "${3:-16}" 74 || true; }
+yesno() { whiptail --backtitle "$BACKTITLE" --title "$1" --yesno "$2" "${3:-16}" 74; }
+input() { whiptail --backtitle "$BACKTITLE" --title "$1" --inputbox "$2" 10 74 "${3:-}" 3>&1 1>&2 2>&3; }
+password() { whiptail --backtitle "$BACKTITLE" --title "$1" --passwordbox "$2" 10 74 3>&1 1>&2 2>&3; }
+menu() { local title="$1" text="$2"; shift 2; whiptail --backtitle "$BACKTITLE" --title "$title" --menu "$text" 20 78 10 "$@" 3>&1 1>&2 2>&3; }
+die() { log "erro: $*"; msg "Erro" "$*" 12 74; exit 1; }
+
+if [ "$(id -u)" -ne 0 ]; then
+    exec sudo -- "$0" "$@"
+fi
+
+[ -f "$SQUASHFS" ] || die "Midia live nao encontrada em $SQUASHFS."
+
+for tool in whiptail sgdisk parted partprobe mkfs.ext4 unsquashfs blkid lsblk; do
+    command -v "$tool" >/dev/null 2>&1 || die "Ferramenta ausente: $tool"
+done
+
+declare -a DISK_MENU=()
+while read -r name size model; do
+    case "$name" in
+        /dev/loop*|/dev/zram*|/dev/ram*|/dev/sr*) continue ;;
+    esac
+    DISK_MENU+=("$name" "$size ${model:-}")
+done < <(lsblk -dpno NAME,SIZE,MODEL 2>/dev/null)
+
+if [ "${#DISK_MENU[@]}" -eq 0 ]; then
+    die "Nenhum disco de destino encontrado."
+fi
+
+DISK="$(menu "Disco de destino" "Escolha o disco que sera apagado e usado pela LemonadeBox:" "${DISK_MENU[@]}")" || exit 0
+
+live_src="$(findmnt -n -o SOURCE "$MEDIA" 2>/dev/null || true)"
+if [ -n "$live_src" ]; then
+    live_parent="$(lsblk -no PKNAME "$live_src" 2>/dev/null | head -n1 || true)"
+    if [ -n "$live_parent" ] && [ "/dev/$live_parent" = "$DISK" ]; then
+        die "O disco selecionado contem a midia live em uso."
+    fi
+fi
+
+if [ -n "$(lsblk -nlo MOUNTPOINT "$DISK" 2>/dev/null | sed '/^$/d')" ]; then
+    die "O disco selecionado possui particoes montadas."
+fi
+
+disk_bytes="$(lsblk -bndo SIZE "$DISK" 2>/dev/null | head -n1)"
+if [ -n "$disk_bytes" ] && [ "$disk_bytes" -lt 8589934592 ]; then
+    die "O disco precisa ter pelo menos 8 GiB."
+fi
+
+LB_HOSTNAME="$(input "Nome do computador" "Hostname:" "lemonadebox")" || exit 0
+[[ "$LB_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] || die "Hostname invalido."
+
+LB_USER="$(input "Usuario" "Nome de usuario:" "user")" || exit 0
+[[ "$LB_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "Nome de usuario invalido."
+
+while :; do
+    pass1="$(password "Senha" "Senha para $LB_USER:")" || exit 0
+    pass2="$(password "Senha" "Repita a senha:")" || exit 0
+    if [ -n "$pass1" ] && [ "$pass1" = "$pass2" ]; then
+        LB_PASS="$pass1"
+        break
+    fi
+    msg "Senha" "As senhas estao vazias ou nao coincidem."
+done
+
+LB_DE="$(menu "Ambiente grafico" "Escolha o ambiente a instalar:" \
+    xfce "Xfce (recomendado)" \
+    lxqt "LXQt (mais leve)")" || exit 0
+
+LB_LOCALE="$(menu "Idioma" "Escolha o idioma do sistema:" \
+    en_US.UTF-8 "English (Estados Unidos)" \
+    pt_BR.UTF-8 "Portugues (Brasil)" \
+    es_ES.UTF-8 "Espanol (Espanha)")" || exit 0
+
+LB_TZ="$(input "Fuso horario" "Informe o fuso (ex.: America/Sao_Paulo):" "America/Sao_Paulo")" || exit 0
+[ -f "/usr/share/zoneinfo/$LB_TZ" ] || die "Fuso horario invalido: $LB_TZ"
+
+if [ -d /sys/firmware/efi ]; then
+    LB_UEFI=yes
+else
+    LB_UEFI=no
+fi
+
+if ! yesno "Confirmar" "O disco $DISK sera apagado por completo.
+
+Hostname: $LB_HOSTNAME
+Usuario:  $LB_USER
+Ambiente: $LB_DE
+Boot:     $([ "$LB_UEFI" = yes ] && echo UEFI || echo BIOS)
+
+Deseja continuar?" 18 74; then
+    exit 0
+fi
+
+log "iniciando instalacao em $DISK ($(uname -m))"
+
+if [[ "$DISK" =~ [0-9]$ ]]; then
+    PART_PREFIX="${DISK}p"
+else
+    PART_PREFIX="$DISK"
+fi
+BOOT_PART="${PART_PREFIX}1"
+ROOT_PART="${PART_PREFIX}2"
+
+sgdisk --zap-all "$DISK" >/dev/null
+if [ "$LB_UEFI" = yes ]; then
+    sgdisk -n 1:0:+512M -t 1:ef00 -c 1:"EFI System" "$DISK" >/dev/null
+else
+    sgdisk -n 1:0:+2M -t 1:ef02 -c 1:"BIOS boot" "$DISK" >/dev/null
+fi
+sgdisk -n 2:0:0 -t 2:8300 -c 2:"LemonadeBox" "$DISK" >/dev/null
+partprobe "$DISK" >/dev/null 2>&1 || true
+udevadm settle >/dev/null 2>&1 || sleep 2
+
+for _ in $(seq 1 20); do
+    [ -b "$ROOT_PART" ] && break
+    sleep 0.5
+done
+[ -b "$ROOT_PART" ] || die "As particoes nao apareceram."
+
+if [ "$LB_UEFI" = yes ]; then
+    mkfs.fat -F32 -n ESP "$BOOT_PART" >/dev/null
+fi
+mkfs.ext4 -F -L LemonadeBox "$ROOT_PART" >/dev/null
+
+mkdir -p "$TARGET"
+mount "$ROOT_PART" "$TARGET"
+
+msg "Copiando sistema" "Copiando o sistema de arquivos para $DISK. Isso pode levar alguns minutos."
+unsquashfs -f -d "$TARGET" "$SQUASHFS" >/dev/null
+
+if [ "$LB_UEFI" = yes ]; then
+    mkdir -p "$TARGET/boot/efi"
+    mount "$BOOT_PART" "$TARGET/boot/efi"
+fi
+
+{
+    echo "# <file system> <mount point> <type> <options> <dump> <pass>"
+    echo "UUID=$(blkid -s UUID -o value "$ROOT_PART") / ext4 errors=remount-ro 0 1"
+    if [ "$LB_UEFI" = yes ]; then
+        echo "UUID=$(blkid -s UUID -o value "$BOOT_PART") /boot/efi vfat umask=0077 0 1"
+    fi
+} >"$TARGET/etc/fstab"
+
+printf '%s\n' "$LB_HOSTNAME" >"$TARGET/etc/hostname"
+cat >"$TARGET/etc/hosts" <<EOF
+127.0.0.1 localhost
+127.0.1.1 $LB_HOSTNAME
+::1 localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+EOF
+
+for d in dev dev/pts proc sys run; do
+    mkdir -p "$TARGET/$d"
+    mount --rbind "/$d" "$TARGET/$d"
+done
+for d in dev proc sys; do
+    mount --make-rslave "$TARGET/$d" 2>/dev/null || true
+done
+
+rm -f "$TARGET/etc/resolv.conf"
+cp /etc/resolv.conf "$TARGET/etc/resolv.conf"
+
+mkdir -p "$TARGET/run/live/medium"
+mount --bind "$MEDIA" "$TARGET/run/live/medium"
+
+mkdir -p "$TARGET/etc/apt/sources.list.d"
+rm -f "$TARGET"/etc/apt/sources.list.d/*.list
+cat >"$TARGET/etc/apt/sources.list" <<'EOF'
+deb [trusted=yes] file:/run/live/medium trixie main
+EOF
+
+{
+    printf 'LB_USER=%q\n' "$LB_USER"
+    printf 'LB_PASS=%q\n' "$LB_PASS"
+    printf 'LB_HOSTNAME=%q\n' "$LB_HOSTNAME"
+    printf 'LB_DE=%q\n' "$LB_DE"
+    printf 'LB_LOCALE=%q\n' "$LB_LOCALE"
+    printf 'LB_TZ=%q\n' "$LB_TZ"
+    printf 'LB_UEFI=%q\n' "$LB_UEFI"
+    printf 'LB_DISK=%q\n' "$DISK"
+    printf 'LB_KERNEL=%q\n' "$KERNEL_RELEASE"
+} >"$TARGET/root/lemonade-install.env"
+chmod 600 "$TARGET/root/lemonade-install.env"
+
+cat >"$TARGET/root/lemonade-install.sh" <<'EOS'
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export DEBIAN_FRONTEND=noninteractive
+set -a
+. /root/lemonade-install.env
+set +a
+
+echo "Removendo o ambiente live..."
+apt-get update
+apt-get -y purge live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools calamares calamares-settings-debian 2>/dev/null || true
+apt-mark manual initramfs-tools kmod "linux-image-${LB_KERNEL}" 2>/dev/null || true
+apt-get -y autoremove --purge 2>/dev/null || true
+
+echo "Instalando o ambiente ${LB_DE}..."
+apt-get -y install "task-${LB_DE}-desktop" sudo network-manager locales console-setup lightdm lightdm-gtk-greeter os-prober
+echo /usr/sbin/lightdm > /etc/X11/default-display-manager
+systemctl enable lightdm.service >/dev/null 2>&1 || true
+
+echo "$LB_HOSTNAME" > /etc/hostname
+cat > /etc/hosts <<EOF
+127.0.0.1 localhost
+127.0.1.1 $LB_HOSTNAME
+::1 localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+EOF
+hostname "$LB_HOSTNAME" >/dev/null 2>&1 || true
+
+echo "$LB_LOCALE UTF-8" > /etc/locale.gen
+locale-gen >/dev/null
+printf 'LANG=%s\n' "$LB_LOCALE" > /etc/default/locale
+ln -sf "/usr/share/zoneinfo/$LB_TZ" /etc/localtime
+printf '%s\n' "$LB_TZ" > /etc/timezone
+
+if ! id "$LB_USER" >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,audio,video,plugdev,netdev,cdrom,dip,floppy,scanner,bluetooth "$LB_USER" 2>/dev/null ||
+        useradd -m -s /bin/bash -G sudo,audio,video,plugdev,netdev "$LB_USER"
+fi
+printf '%s:%s\n' "$LB_USER" "$LB_PASS" | chpasswd
+passwd -l root >/dev/null 2>&1 || true
+install -d -m 0750 /etc/sudoers.d
+printf '%s ALL=(ALL:ALL) ALL\n' "$LB_USER" > /etc/sudoers.d/90-lemonadebox
+chmod 0440 /etc/sudoers.d/90-lemonadebox
+
+systemctl disable lemonadebox-tui.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/multi-user.target.wants/lemonadebox-tui.service
+rm -f /etc/sudoers.d/live /usr/share/polkit-1/rules.d/sudo_on_live.rules
+rm -f /etc/lightdm/lightdm.conf.d/50-lemonadebox.conf
+rm -f /usr/share/xsessions/lemonadebox-installer.desktop
+rm -f /usr/local/bin/lemonadebox-session /usr/local/bin/lemonade-installer-tui
+rm -f /etc/systemd/system/lemonadebox-tui.service
+rm -f /etc/systemd/system/lightdm.service.d/50-lemonadebox-tui.conf
+rm -f /etc/live/config.conf.d/50-lemonadebox.conf
+rm -rf /etc/live
+
+if grep -q '^GRUB_DISABLE_OS_PROBER=' /etc/default/grub; then
+    sed -i 's/^GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=false/' /etc/default/grub
+else
+    printf '\nGRUB_DISABLE_OS_PROBER=false\n' >> /etc/default/grub
+fi
+
+if [ "$LB_UEFI" = yes ]; then
+    case "$(dpkg --print-architecture)" in
+        amd64) GRUB_PKG=grub-efi-amd64; GRUB_TARGET=x86_64-efi; FALLBACK=BOOTX64.EFI ;;
+        arm64) GRUB_PKG=grub-efi-arm64; GRUB_TARGET=arm64-efi; FALLBACK=BOOTAA64.EFI ;;
+        *) echo "Arquitetura UEFI sem suporte." >&2; exit 1 ;;
+    esac
+    apt-get -y install "$GRUB_PKG" efibootmgr
+    if ! grub-install --target="$GRUB_TARGET" --efi-directory=/boot/efi --bootloader-id=LemonadeBox --recheck; then
+        grub-install --target="$GRUB_TARGET" --efi-directory=/boot/efi --bootloader-id=LemonadeBox --recheck --no-nvram || true
+        EFI_BIN="$(find /boot/efi/EFI/LemonadeBox -maxdepth 1 -name '*.efi' | head -n1 || true)"
+        if [ -n "$EFI_BIN" ]; then
+            install -D "$EFI_BIN" "/boot/efi/EFI/BOOT/$FALLBACK"
+        fi
+    fi
+else
+    apt-get -y install grub-pc
+    grub-install --target=i386-pc --recheck "$LB_DISK"
+fi
+
+update-grub
+update-initramfs -u -k all
+
+rm -f /etc/machine-id
+systemd-machine-id-setup >/dev/null 2>&1 || dbus-uuidgen --ensure=/etc/machine-id || true
+
+cat > /etc/apt/sources.list <<EOF
+deb http://deb.debian.org/debian trixie main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware
+deb http://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian trixie-backports main contrib non-free non-free-firmware
+EOF
+rm -f /etc/apt/sources.list.d/lemonade-local.list
+apt-get update || true
+apt-get clean
+
+echo "Instalacao concluida."
+EOS
+chmod 700 "$TARGET/root/lemonade-install.sh"
+
+set +e
+chroot "$TARGET" /bin/bash /root/lemonade-install.sh 2>&1 | tee -a "$LOG"
+rc="${PIPESTATUS[0]}"
+set -e
+
+if [ "$rc" -ne 0 ]; then
+    die "A instalacao falhou. Consulte $LOG."
+fi
+
+sync
+umount "$TARGET/run/live/medium" 2>/dev/null || true
+for d in dev/pts dev proc sys run; do
+    umount -R "$TARGET/$d" 2>/dev/null || true
+done
+umount -R "$TARGET" 2>/dev/null || true
+
+if yesno "Concluido" "LemonadeBox foi instalada em $DISK.
+
+Deseja reiniciar agora?" 12 74; then
+    reboot -f
+fi

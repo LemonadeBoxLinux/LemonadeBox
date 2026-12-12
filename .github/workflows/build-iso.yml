@@ -1,0 +1,95 @@
+name: Build ISOs
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: LemonadeBox ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore kernel cache
+        uses: actions/cache@v4
+        with:
+          path: output/kernel
+          key: kernel-${{ matrix.arch }}-7.3.x-lemonadebox-${{ hashFiles('scripts/build-kernel.sh') }}
+
+      - name: Ensure Docker
+        run: |
+          if ! command -v docker >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y docker.io
+            sudo systemctl start docker
+          fi
+          docker version
+
+      - name: Build inside Debian trixie
+        run: |
+          docker run --privileged --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            -e ARCH=${{ matrix.arch }} \
+            -e VERSION=1 \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            debian:trixie \
+            bash ci/build-in-container.sh
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: lemonadebox-${{ matrix.arch }}
+          path: output/*.iso
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            output/*.iso
+            output/*.sha256
+            output/kernel/${{ matrix.arch }}/*.deb
+
+  notify-updates:
+    name: Trigger APT repository update
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch lemonadebox-updates
+        env:
+          TOKEN: ${{ secrets.UPDATES_REPO_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "UPDATES_REPO_TOKEN nao configurado; pulando atualizacao do repo APT."
+            exit 0
+          fi
+
+          payload="$(jq -n --arg tag "$GITHUB_REF_NAME" \
+            '{event_type: "lemonadebox-release", client_payload: {release_tag: $tag}}')"
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $TOKEN" \
+            https://api.github.com/repos/LemonadeBoxLinux/lemonadebox-updates/dispatches \
+            -d "$payload"

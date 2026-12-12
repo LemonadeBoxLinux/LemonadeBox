@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+
+CHROOT=$(mount | grep proc | grep calamares | awk '{print $3}' | sed -e "s#/proc##g")
+MEDIUM_PATH="/run/live/medium"
+RELEASE="trixie"
+
+if [ "${1:-}" = "-u" ]; then
+    umount "$CHROOT/$MEDIUM_PATH" 2>/dev/null || true
+    rm -f "$CHROOT/etc/apt/sources.list.d/debian-live-media.list"
+    exit 0
+fi
+
+rm -f "$CHROOT/etc/apt/sources.list"
+rm -f "$CHROOT"/etc/apt/sources.list.d/*.list
+
+mkdir -p "$CHROOT/$MEDIUM_PATH"
+mount --bind "$MEDIUM_PATH" "$CHROOT/$MEDIUM_PATH"
+
+printf 'deb [trusted=yes] file:%s %s main\n' "$MEDIUM_PATH" "$RELEASE" \
+    > "$CHROOT/etc/apt/sources.list.d/debian-live-media.list"
+
+chroot "$CHROOT" apt-get update
+
+exit 0
