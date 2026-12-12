@@ -11,8 +11,8 @@ KERNEL_CONFIG_PKG="linux-config-7.3"
 KERNEL_DEB_GLOB="linux-image-7.3.*-lemonade*_*.deb"
 
 case "$ARCH" in
-    amd64) KERNEL_CONFIG="amd64_none_amd64" ;;
-    arm64) KERNEL_CONFIG="arm64_none_arm64" ;;
+    amd64) KERNEL_CONFIG="amd64_none_amd64"; KERNEL_ARCH="x86" ;;
+    arm64) KERNEL_CONFIG="arm64_none_arm64"; KERNEL_ARCH="arm64" ;;
     *) echo "Uso: $0 <amd64|arm64>" >&2; exit 1 ;;
 esac
 
@@ -51,7 +51,7 @@ fi
 
 apt-get install -y --no-install-recommends \
     build-essential bc bison flex \
-    libssl-dev libelf-dev libncurses-dev \
+    libssl-dev libelf-dev libdw-dev libncurses-dev \
     dwarves kmod fakeroot dpkg-dev debhelper \
     rsync cpio xz-utils zstd bzip2 gzip \
     ca-certificates python3 perl \
@@ -106,8 +106,8 @@ CONFIG_TOOL="$SRC_DIR/scripts/config"
 "$CONFIG_TOOL" --file "$SRC_DIR/.config" --set-str SYSTEM_TRUSTED_KEYS ""
 "$CONFIG_TOOL" --file "$SRC_DIR/.config" --set-str SYSTEM_REVOCATION_KEYS ""
 
-make -C "$SRC_DIR" olddefconfig
-make -C "$SRC_DIR" -j"$(nproc)" bindeb-pkg \
+make -C "$SRC_DIR" ARCH="$KERNEL_ARCH" olddefconfig
+make -C "$SRC_DIR" ARCH="$KERNEL_ARCH" -j"$(nproc)" bindeb-pkg \
     LOCALVERSION="$KERNEL_LOCALVERSION" \
     KDEB_PKGVERSION="$KDEB_PKGVERSION"
 
