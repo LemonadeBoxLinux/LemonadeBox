@@ -1,6 +1,6 @@
 # LemonadeBox
 
-LemonadeBox é uma distribuição Linux instalável baseada em **Debian trixie**, com kernel próprio da série `7.3.x-lemonadebox` e dois instaladores:
+LemonadeBox é uma distribuição Linux instalável baseada em **Debian trixie**, com kernel próprio da série `7.3.x-lemonade` e dois instaladores:
 
 - **Calamares**: instalador gráfico com a configuração padrão do Debian.
 - **TUI**: instalador em texto, sem interface gráfica.
@@ -29,7 +29,7 @@ O boot usa um splash do **Plymouth** com a marca LemonadeBox, tanto na mídia li
 Os artefatos são gravados em:
 
 ```
-output/kernel/<arch>/linux-image-7.3.*-lemonadebox_*.deb
+output/kernel/<arch>/linux-image-7.3.*-lemonade_*.deb
 output/lemonadebox-1-<arch>.iso
 output/lemonadebox-1-<arch>.iso.sha256
 ```
@@ -54,7 +54,7 @@ O workflow `.github/workflows/build-iso.yml` compila as ISOs `amd64` e `arm64` n
 
 ```
 build.sh                    orquestrador do build
-scripts/build-kernel.sh     compila o kernel 7.3.x-lemonadebox
+scripts/build-kernel.sh     compila o kernel 7.3.x-lemonade
 scripts/build-iso.sh        gera a ISO com live-build
 scripts/gen-branding.py     gera as imagens de branding
 ci/build-in-container.sh    build dentro de Debian trixie

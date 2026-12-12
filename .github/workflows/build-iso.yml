@@ -30,7 +30,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: output/kernel
-          key: kernel-${{ matrix.arch }}-7.3.x-lemonadebox-${{ hashFiles('scripts/build-kernel.sh') }}
+          key: kernel-${{ matrix.arch }}-7.3.x-lemonade-${{ hashFiles('scripts/build-kernel.sh') }}
 
       - name: Ensure Docker
         run: |

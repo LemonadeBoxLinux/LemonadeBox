@@ -4,7 +4,7 @@ set -euo pipefail
 ARCH="${1:-}"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${VERSION:-1}"
-KERNEL_DEB_GLOB="linux-image-7.3.*-lemonade*_*.deb"
+KERNEL_DEB_GLOB="linux-image-7.3.*-lemonade_*.deb"
 
 case "$ARCH" in
     amd64) BOOTLOADERS="grub-efi grub-pc" ;;

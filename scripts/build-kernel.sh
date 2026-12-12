@@ -5,10 +5,10 @@ ARCH="${1:-}"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${VERSION:-1}"
 
-KERNEL_LOCALVERSION="-lemonadebox"
+KERNEL_LOCALVERSION="-lemonade"
 KERNEL_SOURCE_PKG="linux-source-7.3"
 KERNEL_CONFIG_PKG="linux-config-7.3"
-KERNEL_DEB_GLOB="linux-image-7.3.*-lemonade*_*.deb"
+KERNEL_DEB_GLOB="linux-image-7.3.*-lemonade_*.deb"
 
 case "$ARCH" in
     amd64) KERNEL_CONFIG="amd64_none_amd64"; KERNEL_ARCH="x86" ;;
@@ -108,7 +108,6 @@ CONFIG_TOOL="$SRC_DIR/scripts/config"
 
 make -C "$SRC_DIR" ARCH="$KERNEL_ARCH" olddefconfig
 make -C "$SRC_DIR" ARCH="$KERNEL_ARCH" -j"$(nproc)" bindeb-pkg \
-    LOCALVERSION="$KERNEL_LOCALVERSION" \
     KDEB_PKGVERSION="$KDEB_PKGVERSION"
 
 shopt -s nullglob

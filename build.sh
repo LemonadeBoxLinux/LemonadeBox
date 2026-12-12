@@ -9,7 +9,7 @@ usage() {
 Uso: $0 <comando> [arquitetura]
 
 Comandos:
-  kernel [amd64|arm64]   Compila o kernel 7.3.x-lemonadebox
+  kernel [amd64|arm64]   Compila o kernel 7.3.x-lemonade
   iso    [amd64|arm64]   Gera a ISO instalavel da LemonadeBox
   all    [amd64|arm64]   Compila o kernel e gera a ISO
   clean                  Remove build/ e output/
